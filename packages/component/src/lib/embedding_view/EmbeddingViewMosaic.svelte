@@ -46,10 +46,12 @@
     labels = null,
     customTooltip = null,
     customOverlay = null,
+    customExampleMarker = null,
     onViewportState = null,
     onTooltip = null,
     onSelection = null,
     onRangeSelection = null,
+    onExampleMarkerClick = null,
     cache = null,
   }: EmbeddingViewMosaicProps = $props();
 
@@ -330,6 +332,16 @@
     return await pointQuery.queryPoints(identifiers);
   }
 
+  // Example markers query
+  async function queryExamplesInRegion(
+    rects: Rectangle[],
+    centerX: number,
+    centerY: number,
+    limit: number,
+  ): Promise<DataPoint[]> {
+    return await pointQuery.queryExamplesInRegion(filter?.predicate?.(clientId), rects, centerX, centerY, limit);
+  }
+
   // Cluster Labels
   async function queryClusterLabels(clusters: Rectangle[][]): Promise<(string | null)[]> {
     if (text == null) {
@@ -397,9 +409,12 @@
   defaultViewportState={defaultViewportState}
   querySelection={querySelection}
   queryClusterLabels={queryClusterLabels}
+  queryExamplesInRegion={queryExamplesInRegion}
   labels={labels}
   customTooltip={customTooltip}
   customOverlay={customOverlay}
+  customExampleMarker={customExampleMarker}
+  onExampleMarkerClick={onExampleMarkerClick}
   tooltip={effectiveTooltip}
   onTooltip={updateTooltip}
   selection={effectiveSelection}

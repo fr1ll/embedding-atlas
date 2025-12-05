@@ -25,10 +25,13 @@
     viewportState: ViewportState | null;
     customTooltip: CustomComponent<HTMLDivElement, { tooltip: Selection }> | null;
     customOverlay: CustomComponent<HTMLDivElement, { proxy: OverlayProxy }> | null;
+    customExampleMarker: CustomComponent<HTMLDivElement, { marker: ExampleMarker; colorScheme: "light" | "dark" }> | null;
     onViewportState: ((value: ViewportState) => void) | null;
     onTooltip: ((value: Selection | null) => void) | null;
     onSelection: ((value: Selection[] | null) => void) | null;
     onRangeSelection: ((value: Rectangle | Point[] | null) => void) | null;
+    onExampleMarkerClick: ((marker: ExampleMarker) => void) | null;
+    queryExamplesInRegion: ((rects: Rectangle[], centerX: number, centerY: number, limit: number) => Promise<Selection[]>) | null;
     cache: Cache | null;
   }
 
@@ -118,8 +121,13 @@
   import { layoutLabels, type LabelWithPlacement } from "./labels.js";
   import { simplifyPolygon } from "./simplify_polygon.js";
   import { resolveTheme, type ThemeConfig } from "./theme.js";
-  import type { Cache, CustomComponent, Label, OverlayProxy } from "./types.js";
+  import type { Cache, CustomComponent, ExampleMarker, Label, OverlayProxy } from "./types.js";
   import { findClusters } from "./worker/index.js";
+  import {
+    computeMarkerOpacity,
+    computeMarkerScaleRanges,
+    layoutExampleMarkers,
+  } from "./example_markers.js";
 
   interface SelectionBase {
     x: number;
@@ -151,10 +159,13 @@
     viewportState = null,
     customTooltip = null,
     customOverlay = null,
+    customExampleMarker = null,
     onViewportState = null,
     onTooltip = null,
     onSelection = null,
     onRangeSelection = null,
+    onExampleMarkerClick = null,
+    queryExamplesInRegion = null,
     cache = null,
   }: Props<Selection> = $props();
 
@@ -210,6 +221,7 @@
   }
 
   let clusterLabels: LabelWithPlacement[] = $state([]);
+  let exampleMarkers: ExampleMarker[] = $state([]);
   let statusMessage: string | null = $state(null);
 
   let selectionMode = $state<"marquee" | "lasso" | "none">("none");
@@ -225,6 +237,9 @@
   let userPointSize = $derived(config?.pointSize ?? null);
   let mode = $derived(config?.mode ?? "points");
   let autoLabelEnabled = $derived(config?.autoLabelEnabled);
+  let exampleMarkersEnabled = $derived(config?.exampleMarkersEnabled ?? false);
+  let exampleMarkersCount = $derived(config?.exampleMarkersCount ?? 1);
+  let exampleMarkersDensityThreshold = $derived(config?.exampleMarkersDensityThreshold ?? 0.01);
 
   let viewingParams = $derived(
     viewingParameters(
@@ -401,7 +416,9 @@
   function onWheel(e: WheelEvent) {
     e.preventDefault();
     let { x, y } = localCoordinates(e);
-    let scaler = Math.exp(-e.deltaY / 200);
+    // Reduced zoom sensitivity: ~8% per scroll step
+    // Higher divisor = more gradual zoom
+    let scaler = Math.exp(-e.deltaY / 1200);
     onZoom(scaler, { x, y });
   }
 
@@ -660,6 +677,66 @@
       clusterLabels = await layoutLabels(vp.scale(), result, resolvedTheme.fontFamily);
       statusMessage = null;
     }
+
+    // Generate example markers if enabled
+    if (exampleMarkersEnabled && queryExamplesInRegion != null) {
+      await updateExampleMarkers(viewport);
+    }
+  }
+
+  async function updateExampleMarkers(viewport: ViewportState) {
+    if (renderer == null || queryExamplesInRegion == null) {
+      return;
+    }
+
+    let vp = new Viewport(viewport, 1000, 1000);
+    let normalScale = vp.scale();
+
+    statusMessage = "Generating example markers...";
+
+    // Generate clusters at multiple bandwidths for different zoom levels
+    let clusters10 = await generateClusters(renderer, 10, viewport, exampleMarkersDensityThreshold);
+    let clusters5 = await generateClusters(renderer, 5, viewport, exampleMarkersDensityThreshold * 2);
+
+    // Query representative examples for each cluster
+    let markersWithExamples: Array<{
+      x: number;
+      y: number;
+      sumDensity: number;
+      bandwidth: number;
+      examples: Selection[];
+      rects: Rectangle[];
+    }> = [];
+
+    for (const cluster of [...clusters10, ...clusters5]) {
+      try {
+        const examples = await queryExamplesInRegion(
+          cluster.rects,
+          cluster.x,
+          cluster.y,
+          exampleMarkersCount,
+        );
+
+        if (examples.length > 0) {
+          markersWithExamples.push({
+            x: cluster.x,
+            y: cluster.y,
+            sumDensity: cluster.sumDensity,
+            bandwidth: cluster.bandwidth,
+            examples: examples,
+            rects: cluster.rects,
+          });
+        }
+      } catch (e) {
+        console.warn("Failed to query examples for cluster:", e);
+      }
+    }
+
+    // Compute scale ranges and layout markers
+    let markersWithLayout = computeMarkerScaleRanges(markersWithExamples, normalScale);
+    exampleMarkers = layoutExampleMarkers(markersWithLayout, normalScale);
+
+    statusMessage = null;
   }
 
   class DefaultTooltipRenderer {
@@ -689,6 +766,74 @@
       content.style.maxWidth = "300px";
       content.innerText = props.tooltip.text ?? JSON.stringify(props.tooltip);
     }
+  }
+
+  class DefaultExampleMarkerRenderer {
+    container: HTMLElement;
+
+    constructor(target: HTMLElement, props: { marker: ExampleMarker; colorScheme: "light" | "dark" }) {
+      this.container = document.createElement("div");
+      this.update(props);
+      target.appendChild(this.container);
+    }
+
+    update(props: { marker: ExampleMarker; colorScheme: "light" | "dark" }) {
+      const { marker, colorScheme } = props;
+      const example = marker.examples[0];
+      if (!example) return;
+
+      const isDark = colorScheme === "dark";
+      this.container.style.cssText = `
+        background: ${isDark ? "rgba(30, 41, 59, 0.95)" : "rgba(255, 255, 255, 0.95)"};
+        border: 1px solid ${isDark ? "#475569" : "#cbd5e1"};
+        border-radius: 6px;
+        padding: 8px;
+        font-size: 11px;
+        line-height: 1.4;
+        color: ${isDark ? "#e2e8f0" : "#1e293b"};
+        max-width: 140px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        cursor: pointer;
+        transition: transform 0.1s ease, box-shadow 0.1s ease;
+      `;
+
+      // Display text content or fields
+      let displayText = example.text ?? "";
+      if (!displayText && example.fields) {
+        // Try to find a suitable field to display
+        const fieldValues = Object.values(example.fields);
+        displayText = fieldValues.find((v) => typeof v === "string" && v.length > 0) ?? "";
+      }
+
+      // Truncate long text
+      if (displayText.length > 80) {
+        displayText = displayText.slice(0, 77) + "...";
+      }
+
+      this.container.innerHTML = `
+        <div style="word-wrap: break-word; overflow-wrap: break-word;">${this.escapeHtml(displayText)}</div>
+        ${marker.examples.length > 1 ? `<div style="margin-top: 4px; opacity: 0.7; font-size: 10px;">+${marker.examples.length - 1} more</div>` : ""}
+      `;
+    }
+
+    escapeHtml(text: string): string {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    destroy() {
+      this.container.remove();
+    }
+  }
+
+  function handleExampleMarkerClick(marker: ExampleMarker) {
+    // Set selection to the examples in this marker
+    if (marker.examples.length > 0) {
+      setSelection(marker.examples as Selection[]);
+    }
+    onExampleMarkerClick?.(marker);
   }
 </script>
 
@@ -786,6 +931,52 @@
               </g>
             {/if}
           </g>
+        {/each}
+      </g>
+    {/if}
+    <!-- Example markers (Level-of-Detail) -->
+    {#if exampleMarkersEnabled && exampleMarkers.length > 0}
+      <g>
+        {#each exampleMarkers as marker (marker.x + ',' + marker.y)}
+          {@const location = pointLocation(marker.x, marker.y)}
+          {@const scale = resolvedViewport.scale()}
+          {@const opacity = marker.placement
+            ? computeMarkerOpacity(scale, marker.placement.minScale, marker.placement.maxScale)
+            : 0}
+          {@const isInView = isFinite(location.x) && isFinite(location.y) &&
+            location.x > -150 && location.x < width + 150 &&
+            location.y > -150 && location.y < height + 150}
+          {#if isInView && opacity > 0.01}
+            <g
+              transform="translate({location.x},{location.y})"
+              style:opacity={opacity}
+              style:pointer-events={opacity > 0.5 ? "auto" : "none"}
+            >
+              <foreignObject
+                x="-70"
+                y="-50"
+                width="140"
+                height="100"
+                style:overflow="visible"
+              >
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <div
+                  onclick={() => handleExampleMarkerClick(marker)}
+                  style:transform="translate(0, 0)"
+                >
+                  {#if customExampleMarker}
+                    {@const action = customComponentAction(customExampleMarker)}
+                    <div use:action={customComponentProps(customExampleMarker, { marker: marker, colorScheme: colorScheme })}></div>
+                  {:else}
+                    {@const markerRenderer = { class: DefaultExampleMarkerRenderer }}
+                    {@const action = customComponentAction(markerRenderer)}
+                    <div use:action={customComponentProps(markerRenderer, { marker: marker, colorScheme: colorScheme })}></div>
+                  {/if}
+                </div>
+              </foreignObject>
+            </g>
+          {/if}
         {/each}
       </g>
     {/if}

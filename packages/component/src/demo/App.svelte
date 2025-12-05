@@ -2,8 +2,9 @@
 <script lang="ts">
   import EmbeddingViewDemo from "./EmbeddingViewDemo.svelte";
   import EmbeddingViewMosaicDemo from "./EmbeddingViewMosaicDemo.svelte";
+  import ExampleMarkersDemo from "./ExampleMarkersDemo.svelte";
 
-  let testView: "EmbeddingView" | "EmbeddingViewMosaic" = $state("EmbeddingView");
+  let testView: "EmbeddingView" | "EmbeddingViewMosaic" | "ExampleMarkers" = $state("ExampleMarkers");
 </script>
 
 <div style="padding-bottom:8px">
@@ -12,6 +13,7 @@
     <select bind:value={testView}>
       <option value="EmbeddingView">EmbeddingView</option>
       <option value="EmbeddingViewMosaic">EmbeddingViewMosaic</option>
+      <option value="ExampleMarkers">Example Markers (LoD)</option>
     </select>
   </label>
 </div>
@@ -20,6 +22,8 @@
   <EmbeddingViewMosaicDemo />
 {:else if testView == "EmbeddingView"}
   <EmbeddingViewDemo />
+{:else if testView == "ExampleMarkers"}
+  <ExampleMarkersDemo />
 {/if}
 
 <style>

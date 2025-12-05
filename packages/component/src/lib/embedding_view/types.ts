@@ -31,6 +31,21 @@ export interface Label {
   priority?: number | null;
 }
 
+export interface ExampleMarker {
+  /** Cluster center X coordinate. */
+  x: number;
+  /** Cluster center Y coordinate. */
+  y: number;
+  /** Sum of density in the cluster (used for priority). */
+  sumDensity: number;
+  /** Bandwidth used to generate this cluster (affects LoD level). */
+  bandwidth: number;
+  /** Representative examples from this cluster. */
+  examples: DataPoint[];
+  /** Visibility scale range for level-of-detail. */
+  placement: { minScale: number; maxScale: number } | null;
+}
+
 export interface OverlayProxy {
   location: (x: number, y: number) => { x: number; y: number };
   width: number;

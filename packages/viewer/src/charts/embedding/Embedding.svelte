@@ -210,6 +210,7 @@
       mode: spec.mode ?? "points",
       ...(spec.minimumDensity != null ? { minimumDensity: spec.minimumDensity } : {}),
       ...(spec.pointSize != null ? { pointSize: spec.pointSize } : {}),
+      ...spec.config,
     }}
     labels={context.embeddingViewLabels}
     cache={context.persistentCache}
@@ -310,6 +311,21 @@
             />
             <Button label="Auto" onClick={() => onSpecChange({ pointSize: undefined })} />
           </div>
+          <div class="text-slate-500 dark:text-slate-400 select-none">Example Markers</div>
+          <label class="flex gap-2 items-center cursor-pointer">
+            <input
+              type="checkbox"
+              checked={spec.config?.exampleMarkersEnabled ?? false}
+              onchange={(e) => onSpecChange({
+                config: {
+                  ...spec.config,
+                  exampleMarkersEnabled: e.currentTarget.checked
+                }
+              })}
+              class="w-4 h-4"
+            />
+            <span class="text-sm">Show example markers at density peaks</span>
+          </label>
         </div>
       </PopupButton>
     </div>

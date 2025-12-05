@@ -257,4 +257,44 @@ export class DataPointQuery {
     let result = Array.from(await this.coordinator.query(q));
     return result.map((row) => this._convertToDataPoint(row));
   }
+
+  /**
+   * Query representative examples from a region defined by rectangles.
+   * Returns points ordered by distance to the center, limited to `limit` results.
+   */
+  async queryExamplesInRegion(
+    predicate: any | null,
+    rects: Rectangle[],
+    centerX: number,
+    centerY: number,
+    limit: number,
+  ): Promise<DataPoint[]> {
+    if (rects.length === 0) {
+      return [];
+    }
+
+    let { x, y, table } = this.source;
+
+    // Build predicate for the region (OR of all rectangles)
+    let regionPredicate = SQL.or(
+      ...rects.map((rect) =>
+        SQL.and(
+          SQL.isBetween(SQL.column(x), [rect.xMin, rect.xMax]),
+          SQL.isBetween(SQL.column(y), [rect.yMin, rect.yMax]),
+        ),
+      ),
+    );
+
+    let q = SQL.Query.from(table).select(this.selectParams);
+    q = q.where(regionPredicate);
+    if (predicate) {
+      q = q.where(predicate);
+    }
+    // Order by distance to center
+    q = q.orderby(SQL.sql`(${SQL.column(x)} - (${centerX}))*(${SQL.column(x)} - (${centerX})) + (${SQL.column(y)} - (${centerY}))*(${SQL.column(y)} - (${centerY}))`);
+    q = q.limit(limit);
+
+    let result = Array.from(await this.coordinator.query(q));
+    return result.map((row) => this._convertToDataPoint(row));
+  }
 }

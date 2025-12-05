@@ -28,4 +28,15 @@ export interface EmbeddingViewConfig {
 
   /** The stop words for automatic label generation. By default use NLTK stop words. */
   autoLabelStopWords?: string[] | null;
+
+  /** Enable example markers at density peaks.
+   * When enabled, representative data points are shown at cluster centers,
+   * providing a "level-of-detail" view that shows examples at different zoom levels. */
+  exampleMarkersEnabled?: boolean | null;
+
+  /** Number of examples to show per cluster marker (default: 1). */
+  exampleMarkersCount?: number | null;
+
+  /** Density threshold for showing example markers (relative to max density, default: 0.01). */
+  exampleMarkersDensityThreshold?: number | null;
 }

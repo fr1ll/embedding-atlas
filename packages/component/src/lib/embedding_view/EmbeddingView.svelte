@@ -20,12 +20,15 @@
     labels = null,
     customTooltip = null,
     customOverlay = null,
+    customExampleMarker = null,
     querySelection = null,
     queryClusterLabels = null,
+    queryExamplesInRegion = null,
     onViewportState = null,
     onTooltip = null,
     onSelection = null,
     onRangeSelection = null,
+    onExampleMarkerClick = null,
     cache = null,
   }: EmbeddingViewProps = $props();
 
@@ -74,6 +77,9 @@
   labels={labels}
   customTooltip={customTooltip}
   customOverlay={customOverlay}
+  customExampleMarker={customExampleMarker}
+  queryExamplesInRegion={queryExamplesInRegion}
+  onExampleMarkerClick={onExampleMarkerClick}
   tooltip={tooltip}
   onTooltip={onTooltip}
   selection={selection}

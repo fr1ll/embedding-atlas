@@ -7,7 +7,7 @@ import Component from "./EmbeddingView.svelte";
 import type { Point, Rectangle, ViewportState } from "../utils.js";
 import type { EmbeddingViewConfig } from "./embedding_view_config.js";
 import type { ThemeConfig } from "./theme.js";
-import type { Cache, CustomComponent, DataPoint, Label, OverlayProxy } from "./types.js";
+import type { Cache, CustomComponent, DataPoint, ExampleMarker, Label, OverlayProxy } from "./types.js";
 
 export interface EmbeddingViewProps {
   /** The data. */
@@ -93,6 +93,21 @@ export interface EmbeddingViewProps {
 
   /** A custom renderer to draw overlay on top of the embedding view. */
   customOverlay?: CustomComponent<HTMLDivElement, { proxy: OverlayProxy }> | null;
+
+  /** A custom renderer to draw example markers at density peaks. */
+  customExampleMarker?: CustomComponent<
+    HTMLDivElement,
+    { marker: ExampleMarker; colorScheme: "light" | "dark" }
+  > | null;
+
+  /** An async function that returns representative examples from a region.
+   *  Used for the example markers (level-of-detail) feature. */
+  queryExamplesInRegion?:
+    | ((rects: Rectangle[], centerX: number, centerY: number, limit: number) => Promise<DataPoint[]>)
+    | null;
+
+  /** A callback for when an example marker is clicked. */
+  onExampleMarkerClick?: ((marker: ExampleMarker) => void) | null;
 
   /** A cache for intermediate results. */
   cache?: Cache | null;
